@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalCloud EC2 Console</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">EC2</div>
+        <div>
+          <div class="brand-title">LocalCloud EC2</div>
+          <div class="brand-sub">Local QEMU / KVM Compute Service</div>
+        </div>
+      </div>
+
+      <div class="host-status" id="hostStatusBar">
+        <span class="pill" id="kvmBadge">Checking KVM...</span>
+        <span class="pill" id="bridgeBadge">Network: --</span>
+        <span class="host-metric" id="hostCpuRam">Host: --</span>
+        <span class="host-metric" id="hostDisk">Disk Free: --</span>
+      </div>
+    </header>
+
+    <div class="main-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="nav-section-label">Compute</div>
+        <button class="nav-item active" data-view="instances">
+          <span class="nav-icon">&#9638;</span>
+          <span>Instances</span>
+          <span class="nav-badge" id="navInstancesCount">0</span>
+        </button>
+        <button class="nav-item" data-view="images">
+          <span class="nav-icon">&#9673;</span>
+          <span>AMIs / Images</span>
+          <span class="nav-badge" id="navImagesCount">0</span>
+        </button>
+
+        <div class="nav-section-label">Network &amp; Security</div>
+        <button class="nav-item" data-view="security-groups">
+          <span class="nav-icon">&#9670;</span>
+          <span>Security Groups</span>
+          <span class="nav-badge" id="navSgCount">0</span>
+        </button>
+        <button class="nav-item" data-view="key-pairs">
+          <span class="nav-icon">&#9919;</span>
+          <span>Key Pairs</span>
+          <span class="nav-badge" id="navKeysCount">0</span>
+        </button>
+
+        <div class="sidebar-footer">
+          <a href="/docs" target="_blank" class="sidebar-link">FastAPI OpenAPI Docs &rarr;</a>
+        </div>
+      </aside>
+
+      <!-- Content Area -->
+      <main class="content">
+        <!-- INSTANCES VIEW -->
+        <section class="view active" id="view-instances">
+          <div class="view-header">
+            <div>
+              <h1>EC2 Instances</h1>
+              <p class="subtitle">Launch, configure, monitor, and manage local QEMU virtual machines.</p>
+            </div>
+            <div class="header-actions">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="showTerminatedToggle" />
+                <span>Show terminated</span>
+              </label>
+              <button class="btn btn-secondary" id="refreshInstancesBtn">Refresh</button>
+              <button class="btn btn-primary" id="openLaunchModalBtn">+ Launch Instance</button>
+            </div>
+          </div>
+
+          <!-- Summary KPI Cards -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Running Instances</div>
+              <div class="kpi-value text-green" id="kpiRunning">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Stopped Instances</div>
+              <div class="kpi-value" id="kpiStopped">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Allocated vCPUs (Running)</div>
+              <div class="kpi-value" id="kpiVcpus">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Allocated RAM (Running)</div>
+              <div class="kpi-value" id="kpiRam">0 MiB</div>
+            </div>
+          </div>
+
+          <!-- Instances Table -->
+          <div class="card">
+            <div class="table-toolbar">
+              <input type="text" id="instanceSearchInput" class="input search-input" placeholder="Filter by name, ID, AMI, or tag..." />
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Instance ID</th>
+                    <th>State</th>
+                    <th>Type / Specs</th>
+                    <th>AMI</th>
+                    <th>Private IP / Network</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="instancesTableBody">
+                  <tr><td colspan="7" class="empty-cell">Loading instances...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Selected Instance Detail Panel -->
+          <div class="card detail-panel hidden" id="instanceDetailPanel">
+            <div class="detail-header">
+              <div>
+                <div class="detail-title-row">
+                  <h2 id="detailName">Instance</h2>
+                  <span class="mono muted" id="detailId">i-00000000</span>
+                  <span id="detailStateBadge"></span>
+                </div>
+                <div class="muted small" id="detailSub"></div>
+              </div>
+              <div class="detail-actions">
+                <button class="btn btn-success btn-sm" id="detailStartBtn">Start</button>
+                <button class="btn btn-secondary btn-sm" id="detailStopBtn">Stop</button>
+                <button class="btn btn-secondary btn-sm" id="detailForceStopBtn">Force Stop</button>
+                <button class="btn btn-secondary btn-sm" id="detailRebootBtn">Reboot</button>
+                <button class="btn btn-danger btn-sm" id="detailTerminateBtn">Terminate</button>
+                <button class="btn btn-ghost btn-sm" id="closeDetailBtn">&times;</button>
+              </div>
+            </div>
+
+            <div class="tabs">
+              <button class="tab-btn active" data-tab="overview">Overview</button>
+              <button class="tab-btn" data-tab="networking">Networking &amp; Ports</button>
+              <button class="tab-btn" data-tab="configure">Configure / Edit</button>
+              <button class="tab-btn" data-tab="console">Serial Console &amp; Logs</button>
+            </div>
+
+            <!-- Overview Tab -->
+            <div class="tab-content active" id="tab-overview">
+              <div id="detailErrorBanner" class="alert alert-error hidden"></div>
+              <div class="info-grid" id="detailOverviewGrid"></div>
+              <div class="ssh-box hidden" id="detailSshBox">
+                <div class="ssh-box-label">SSH Connection</div>
+                <div class="ssh-cmd-row">
+                  <code id="detailSshCmd"></code>
+                  <button class="btn btn-secondary btn-sm" id="copySshBtn">Copy</button>
+                </div>
+              </div>
+              <div class="tags-section">
+                <div class="section-subtitle">Tags</div>
+                <div id="detailTagsList" class="tag-chips"></div>
+              </div>
+            </div>
+
+            <!-- Networking Tab -->
+            <div class="tab-content" id="tab-networking">
+              <div class="muted small mb-12" id="detailNetworkSummary"></div>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Protocol</th>
+                    <th>Endpoint</th>
+                    <th>Guest Port</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody id="detailPortsTableBody"></tbody>
+              </table>
+            </div>
+
+            <!-- Configure / Edit Tab -->
+            <div class="tab-content" id="tab-configure">
+              <div id="editHardwareNotice" class="alert alert-info hidden">
+                Instance is currently running. Name and tags can be updated live; stop the instance to change vCPU, RAM, disk size, network mode, static IP, security group, or user-data.
+              </div>
+              <form id="editInstanceForm" class="form-grid">
+                <div class="form-field">
+                  <label>Instance Name</label>
+                  <input type="text" id="editName" class="input" required />
+                </div>
+                <div class="form-field">
+                  <label>Instance Type</label>
+                  <select id="editInstanceType" class="input"></select>
+                </div>
+                <div class="form-field">
+                  <label>vCPUs</label>
+                  <input type="number" id="editVcpus" class="input" min="1" max="64" />
+                </div>
+                <div class="form-field">
+                  <label>Memory (MiB)</label>
+                  <input type="number" id="editMemory" class="input" min="128" max="131072" step="128" />
+                </div>
+                <div class="form-field">
+                  <label>Root Disk Size (GB, grow-only)</label>
+                  <input type="number" id="editDisk" class="input" min="1" max="2000" />
+                </div>
+                <div class="form-field">
+                  <label>Network Mode</label>
+                  <select id="editNetworkMode" class="input">
+                    <option value="bridge">Bridge (Direct Internal IP)</option>
+                    <option value="user">User NAT (localhost port-forward)</option>
+                  </select>
+                </div>
+                <div class="form-field" id="editStaticIpWrap">
+                  <label>Static Private IP (optional, blank = DHCP)</label>
+                  <input type="text" id="editStaticIp" class="input mono" placeholder="Auto DHCP (e.g. 192.168.122.50)" />
+                </div>
+                <div class="form-field">
+                  <label>Security Group</label>
+                  <select id="editSecurityGroup" class="input"></select>
+                </div>
+                <div class="form-field full-width">
+                  <label>Tags (one per line: key=value)</label>
+                  <textarea id="editTags" class="input textarea" rows="3" placeholder="env=dev&#10;role=web"></textarea>
+                </div>
+                <div class="form-field full-width">
+                  <label>Cloud-Init User Data (applied on next cloud-init boot)</label>
+                  <textarea id="editUserData" class="input textarea mono" rows="4" placeholder="#!/bin/sh&#10;echo hello"></textarea>
+                </div>
+                <div class="form-field full-width form-actions">
+                  <button type="submit" class="btn btn-primary">Save Configuration</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Serial Console & Logs Tab -->
+            <div class="tab-content" id="tab-console">
+              <div class="console-toolbar">
+                <div class="console-status-wrap">
+                  <span class="dot" id="consoleDot"></span>
+                  <span id="consoleStatusText">Disconnected</span>
+                </div>
+                <div class="console-btns">
+                  <button class="btn btn-primary btn-sm" id="consoleConnectBtn">Connect Live Console</button>
+                  <button class="btn btn-secondary btn-sm hidden" id="consoleDisconnectBtn">Disconnect</button>
+                  <button class="btn btn-secondary btn-sm" id="consoleSendEnterBtn">Send Enter</button>
+                  <button class="btn btn-secondary btn-sm" id="consoleSendCtrlCBtn">Send Ctrl+C</button>
+                  <button class="btn btn-secondary btn-sm" id="consoleRefreshLogsBtn">Reload Boot Log</button>
+                </div>
+              </div>
+              <pre class="terminal-output" id="consoleOutput" tabindex="0"></pre>
+              <form class="console-input-bar" id="consoleInputForm">
+                <input type="text" id="consoleCommandInput" class="input mono" placeholder="Type command and press Enter (when live console is connected)..." autocomplete="off" />
+                <button type="submit" class="btn btn-secondary btn-sm">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- IMAGES / AMIS VIEW -->
+        <section class="view" id="view-images">
+          <div class="view-header">
+            <div>
+              <h1>AMIs / Base Images</h1>
+              <p class="subtitle">Download lightweight cloud images or register your own local qcow2 / ISO images.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary" id="openRegisterLocalImgBtn">+ Register Local File</button>
+              <button class="btn btn-primary" id="openRegisterUrlImgBtn">+ Add Image URL</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Image</th>
+                    <th>AMI ID</th>
+                    <th>Format / User</th>
+                    <th>Size</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="imagesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECURITY GROUPS VIEW -->
+        <section class="view" id="view-security-groups">
+          <div class="view-header">
+            <div>
+              <h1>Security Groups (Port Forwarding)</h1>
+              <p class="subtitle">Define reusable guest-to-host port forwarding profiles for your VMs.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-primary" id="openCreateSgModalBtn">+ Create Security Group</button>
+            </div>
+          </div>
+
+          <div class="sg-grid" id="securityGroupsGrid"></div>
+        </section>
+
+        <!-- KEY PAIRS VIEW -->
+        <section class="view" id="view-key-pairs">
+          <div class="view-header">
+            <div>
+              <h1>SSH Key Pairs</h1>
+              <p class="subtitle">Generate Ed25519 key pairs or import your existing SSH public key for cloud-init injection.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary" id="openImportKeyModalBtn">Import Public Key</button>
+              <button class="btn btn-primary" id="openCreateKeyModalBtn">+ Create Key Pair</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Key Pair ID</th>
+                    <th>Fingerprint</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="keyPairsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- LAUNCH INSTANCE MODAL -->
+  <div class="modal-backdrop hidden" id="launchModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Launch New EC2 Instance</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="launchModal">&times;</button>
+      </div>
+      <form id="launchInstanceForm" class="modal-body">
+        <div id="launchNoImagesWarning" class="alert alert-warn hidden">
+          No downloaded AMIs available yet. Go to <strong>AMIs / Images</strong> and download CirrOS (16 MB, instant test) or Alpine/Debian/Ubuntu first!
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Instance Name *</label>
+            <input type="text" id="launchName" class="input" placeholder="e.g. web-server-1" required />
+          </div>
+
+          <div class="form-field">
+            <label>AMI / Base Image *</label>
+            <select id="launchImageId" class="input" required></select>
+          </div>
+
+          <div class="form-field">
+            <label>Instance Type</label>
+            <select id="launchInstanceType" class="input"></select>
+          </div>
+
+          <div class="form-field">
+            <label>vCPUs</label>
+            <input type="number" id="launchVcpus" class="input" min="1" max="64" value="1" required />
+          </div>
+
+          <div class="form-field">
+            <label>Memory (MiB)</label>
+            <input type="number" id="launchMemory" class="input" min="128" max="131072" step="128" value="1024" required />
+          </div>
+
+          <div class="form-field">
+            <label>Root Volume (GB)</label>
+            <input type="number" id="launchDisk" class="input" min="1" max="2000" value="8" required />
+          </div>
+
+          <div class="form-field">
+            <label>Network Mode</label>
+            <select id="launchNetworkMode" class="input"></select>
+          </div>
+
+          <div class="form-field" id="launchStaticIpField">
+            <label>Static Private IP (optional, blank = DHCP)</label>
+            <input type="text" id="launchStaticIp" class="input mono" placeholder="Auto DHCP (e.g. 192.168.122.50)" />
+          </div>
+
+          <div class="form-field">
+            <label>SSH Key Pair</label>
+            <select id="launchKeyPairId" class="input"></select>
+          </div>
+
+          <div class="form-field">
+            <label>Security Group</label>
+            <select id="launchSgId" class="input"></select>
+          </div>
+
+          <div class="form-field">
+            <label>Optional Console / SSH Password</label>
+            <input type="text" id="launchPassword" class="input" placeholder="Leave blank for key-only / image default" />
+          </div>
+
+          <div class="form-field" id="launchExtraPortsField">
+            <label>Extra Guest Ports (User NAT only, e.g. 8080, 3000)</label>
+            <input type="text" id="launchExtraPorts" class="input" placeholder="8080, 5432" />
+          </div>
+
+          <div class="form-field full-width">
+            <label>User Data (Shell Script or #cloud-config YAML)</label>
+            <textarea id="launchUserData" class="input textarea mono" rows="4" placeholder="#!/bin/sh&#10;echo 'Hello from LocalCloud!' > /tmp/hello.txt"></textarea>
+          </div>
+
+          <div class="form-field full-width">
+            <label>Tags (one per line: key=value)</label>
+            <textarea id="launchTags" class="input textarea" rows="2" placeholder="env=local&#10;team=platform"></textarea>
+          </div>
+
+          <div class="form-field full-width">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="launchAutoStart" checked />
+              <span>Start instance immediately after creation</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="launchModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="launchSubmitBtn">Launch Instance</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE KEY PAIR MODAL -->
+  <div class="modal-backdrop hidden" id="createKeyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Create SSH Key Pair</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="createKeyModal">&times;</button>
+      </div>
+      <form id="createKeyForm" class="modal-body">
+        <div class="form-field">
+          <label>Key Pair Name *</label>
+          <input type="text" id="newKeyName" class="input" placeholder="e.g. dev-key" required />
+        </div>
+        <div class="muted small mt-8">
+          An Ed25519 key pair will be generated locally. You will be prompted to download the private <code>.pem</code> file once.
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="createKeyModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create &amp; Download .pem</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- IMPORT KEY PAIR MODAL -->
+  <div class="modal-backdrop hidden" id="importKeyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Import SSH Public Key</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="importKeyModal">&times;</button>
+      </div>
+      <form id="importKeyForm" class="modal-body">
+        <div class="form-field">
+          <label>Key Pair Name *</label>
+          <input type="text" id="importKeyName" class="input" placeholder="e.g. my-laptop-key" required />
+        </div>
+        <div class="form-field mt-12">
+          <label>Public Key Content (~/.ssh/id_ed25519.pub) *</label>
+          <textarea id="importKeyPub" class="input textarea mono" rows="4" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA..." required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="importKeyModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Import Key</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PRIVATE KEY DOWNLOAD MODAL (shown once after creation) -->
+  <div class="modal-backdrop hidden" id="privateKeyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Save Your Private Key</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="privateKeyModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-warn">
+          This private key is shown <strong>only once</strong> and is not stored on the server. Save it and run <code>chmod 400 &lt;name&gt;.pem</code>.
+        </div>
+        <textarea id="generatedPrivateKeyText" class="input textarea mono" rows="8" readonly></textarea>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="downloadPemBtn">Download .pem File</button>
+          <button type="button" class="btn btn-primary" data-close-modal="privateKeyModal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REGISTER LOCAL IMAGE MODAL -->
+  <div class="modal-backdrop hidden" id="registerLocalImgModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Register Local Image File</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="registerLocalImgModal">&times;</button>
+      </div>
+      <form id="registerLocalImgForm" class="modal-body">
+        <div class="form-field">
+          <label>Name *</label>
+          <input type="text" id="localImgName" class="input" placeholder="e.g. Custom Ubuntu Image" required />
+        </div>
+        <div class="form-field mt-12">
+          <label>Absolute Local File Path *</label>
+          <input type="text" id="localImgPath" class="input mono" placeholder="/path/to/image.qcow2" required />
+        </div>
+        <div class="form-grid mt-12">
+          <div class="form-field">
+            <label>Format</label>
+            <select id="localImgFormat" class="input">
+              <option value="qcow2">qcow2</option>
+              <option value="raw">raw</option>
+              <option value="iso">iso</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Default SSH User</label>
+            <input type="text" id="localImgUser" class="input" value="ubuntu" />
+          </div>
+        </div>
+        <div class="form-field mt-12">
+          <label>Description</label>
+          <input type="text" id="localImgDesc" class="input" placeholder="Optional description" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="registerLocalImgModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Register Image</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- REGISTER URL IMAGE MODAL -->
+  <div class="modal-backdrop hidden" id="registerUrlImgModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Add Downloadable Image URL</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="registerUrlImgModal">&times;</button>
+      </div>
+      <form id="registerUrlImgForm" class="modal-body">
+        <div class="form-field">
+          <label>Name *</label>
+          <input type="text" id="urlImgName" class="input" placeholder="e.g. Fedora Cloud 41" required />
+        </div>
+        <div class="form-field mt-12">
+          <label>Direct Download URL *</label>
+          <input type="url" id="urlImgSource" class="input mono" placeholder="https://..." required />
+        </div>
+        <div class="form-grid mt-12">
+          <div class="form-field">
+            <label>Format</label>
+            <select id="urlImgFormat" class="input">
+              <option value="qcow2">qcow2</option>
+              <option value="raw">raw</option>
+              <option value="iso">iso</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Default SSH User</label>
+            <input type="text" id="urlImgUser" class="input" value="fedora" />
+          </div>
+        </div>
+        <div class="form-field mt-12">
+          <label>Description</label>
+          <input type="text" id="urlImgDesc" class="input" placeholder="Optional description" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="registerUrlImgModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add to Catalog</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE / EDIT SECURITY GROUP MODAL -->
+  <div class="modal-backdrop hidden" id="sgModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="sgModalTitle">Create Security Group</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="sgModal">&times;</button>
+      </div>
+      <form id="sgForm" class="modal-body">
+        <input type="hidden" id="sgEditId" value="" />
+        <div class="form-field">
+          <label>Name *</label>
+          <input type="text" id="sgName" class="input" placeholder="e.g. web-servers" required />
+        </div>
+        <div class="form-field mt-12">
+          <label>Description</label>
+          <input type="text" id="sgDesc" class="input" placeholder="SSH + HTTP + HTTPS" />
+        </div>
+        <div class="mt-12">
+          <div class="rules-header">
+            <label>Port Forwarding Rules</label>
+            <button type="button" class="btn btn-secondary btn-sm" id="addSgRuleRowBtn">+ Add Rule</button>
+          </div>
+          <div id="sgRulesContainer" class="sg-rules-editor"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="sgModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Security Group</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*.db
+*.qcow2
+*.iso
+*.sock
+*.log
+*.pem
