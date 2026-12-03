@@ -1,0 +1,22 @@
+# Copy to ansible/inventory/hosts.ini and replace the IPs with your LocalCloud VM Private IPs
+# (Ubuntu 24.04 / Debian 12 cloud images on virbr0 192.168.122.0/24).
+
+[redis_cluster]
+redis-1 ansible_host=192.168.122.101
+redis-2 ansible_host=192.168.122.102
+redis-3 ansible_host=192.168.122.103
+
+[rabbitmq_cluster]
+rmq-1 ansible_host=192.168.122.111
+rmq-2 ansible_host=192.168.122.112
+rmq-3 ansible_host=192.168.122.113
+
+[jenkins]
+jenkins-1 ansible_host=192.168.122.121
+
+[vault]
+vault-1 ansible_host=192.168.122.131
+
+[all:vars]
+ansible_user=ubuntu
+ansible_ssh_private_key_file=~/.ssh/local-cloud-key.pem

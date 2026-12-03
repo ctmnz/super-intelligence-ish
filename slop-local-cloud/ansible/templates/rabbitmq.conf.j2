@@ -1,0 +1,13 @@
+# Managed by Ansible (LocalCloud RabbitMQ Cluster)
+listeners.tcp.default = {{ rabbitmq_amqp_port }}
+management.tcp.port = {{ rabbitmq_management_port }}
+loopback_users.guest = false
+
+# Cluster partition handling for 3-node quorum
+cluster_partition_handling = pause_minority
+
+# Static peer discovery across the 3 cluster nodes
+cluster_formation.peer_discovery_backend = rabbit_peer_discovery_classic_config
+{% for host in groups['rabbitmq_cluster'] %}
+cluster_formation.classic_config.nodes.{{ loop.index }} = rabbit@{{ host }}
+{% endfor %}

@@ -1,0 +1,98 @@
+---
+- name: Install and configure Jenkins LTS Server
+  hosts: jenkins
+  become: true
+
+  tasks:
+    - name: Install Java runtime and base dependencies
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - fontconfig
+          - git
+          - gnupg
+          - "{{ jenkins_java_package }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure /etc/apt/keyrings directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download official Jenkins LTS APT GPG key (2026)
+      ansible.builtin.get_url:
+        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+        dest: /etc/apt/keyrings/jenkins-keyring.asc
+        mode: "0644"
+        force: true
+
+    - name: Configure official Jenkins LTS APT repository
+      ansible.builtin.copy:
+        content: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/\n"
+        dest: /etc/apt/sources.list.d/jenkins.list
+        mode: "0644"
+
+    - name: Install Jenkins package
+      ansible.builtin.apt:
+        name: jenkins
+        state: present
+        update_cache: true
+
+    - name: Ensure systemd override directory for Jenkins exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/jenkins.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Configure Jenkins HTTP port via systemd drop-in
+      ansible.builtin.copy:
+        content: |
+          [Service]
+          Environment="JENKINS_PORT={{ jenkins_http_port }}"
+        dest: /etc/systemd/system/jenkins.service.d/override.conf
+        mode: "0644"
+      notify: Reload systemd and restart jenkins
+
+    - name: Ensure Jenkins service is enabled and running
+      ansible.builtin.systemd:
+        name: jenkins
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Flush handlers before checking Jenkins health
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for Jenkins HTTP port to become reachable
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ jenkins_http_port }}"
+        timeout: 120
+
+    - name: Check if Jenkins initialAdminPassword file exists
+      ansible.builtin.stat:
+        path: /var/lib/jenkins/secrets/initialAdminPassword
+      register: jenkins_pw_file
+
+    - name: Read Jenkins initialAdminPassword (on fresh installs)
+      ansible.builtin.slurp:
+        src: /var/lib/jenkins/secrets/initialAdminPassword
+      register: jenkins_initial_pw
+      when: jenkins_pw_file.stat.exists
+
+    - name: Display Jenkins access info
+      ansible.builtin.debug:
+        msg:
+          - "Jenkins URL: http://{{ ansible_host }}:{{ jenkins_http_port }}"
+          - "Initial Admin Password: {{ (jenkins_initial_pw.content | b64decode | trim) if jenkins_pw_file.stat.exists else 'Already completed setup wizard' }}"
+
+  handlers:
+    - name: Reload systemd and restart jenkins
+      ansible.builtin.systemd:
+        name: jenkins
+        daemon_reload: true
+        state: restarted

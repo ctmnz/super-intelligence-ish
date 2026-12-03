@@ -1,0 +1,106 @@
+---
+- name: Install and configure HashiCorp Vault Server (Raft Storage)
+  hosts: vault
+  become: true
+
+  tasks:
+    - name: Install prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+          - jq
+          - lsb-release
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure /etc/apt/keyrings directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download and dearmor HashiCorp APT GPG key
+      ansible.builtin.shell: |
+        set -euo pipefail
+        curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /etc/apt/keyrings/hashicorp-archive-keyring.gpg
+        chmod 0644 /etc/apt/keyrings/hashicorp-archive-keyring.gpg
+      args:
+        executable: /bin/bash
+        creates: /etc/apt/keyrings/hashicorp-archive-keyring.gpg
+
+    - name: Configure official HashiCorp APT repository
+      ansible.builtin.copy:
+        content: >-
+          deb [arch={{ 'amd64' if ansible_architecture == 'x86_64' else ansible_architecture }}
+          signed-by=/etc/apt/keyrings/hashicorp-archive-keyring.gpg]
+          https://apt.releases.hashicorp.com {{ ansible_distribution_release }} main
+        dest: /etc/apt/sources.list.d/hashicorp.list
+        mode: "0644"
+
+    - name: Install HashiCorp Vault package
+      ansible.builtin.apt:
+        name: vault
+        state: present
+        update_cache: true
+
+    - name: Create Vault integrated Raft storage directory
+      ansible.builtin.file:
+        path: "{{ vault_data_dir }}"
+        state: directory
+        owner: vault
+        group: vault
+        mode: "0750"
+
+    - name: Deploy Vault HCL server configuration
+      ansible.builtin.template:
+        src: ../templates/vault.hcl.j2
+        dest: /etc/vault.d/vault.hcl
+        owner: vault
+        group: vault
+        mode: "0640"
+      notify: Restart vault
+
+    - name: Set VAULT_ADDR in /etc/profile.d for interactive CLI sessions
+      ansible.builtin.copy:
+        content: "export VAULT_ADDR=http://127.0.0.1:{{ vault_port }}\n"
+        dest: /etc/profile.d/vault.sh
+        mode: "0644"
+
+    - name: Ensure Vault service is enabled and started
+      ansible.builtin.systemd:
+        name: vault
+        enabled: true
+        state: started
+
+    - name: Flush handlers before checking Vault health
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for Vault API port to listen
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ vault_port }}"
+        timeout: 30
+
+    - name: Query Vault health endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vault_port }}/v1/sys/health"
+        # 200=initialized+unsealed, 429=standby, 501=not initialized, 503=sealed
+        status_code: [200, 429, 472, 473, 501, 503]
+        return_content: true
+      register: vault_health
+
+    - name: Display Vault access and initialization instructions
+      ansible.builtin.debug:
+        msg:
+          - "Vault UI / API: http://{{ ansible_host }}:{{ vault_port }}"
+          - "Health status: initialized={{ vault_health.json.initialized | default(false) }}, sealed={{ vault_health.json.sealed | default(true) }}"
+          - "To initialize on first run: ssh {{ ansible_user | default('ubuntu') }}@{{ ansible_host }} 'VAULT_ADDR=http://127.0.0.1:{{ vault_port }} vault operator init'"
+
+  handlers:
+    - name: Restart vault
+      ansible.builtin.systemd:
+        name: vault
+        state: restarted

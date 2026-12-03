@@ -1,0 +1,108 @@
+---
+- name: Build a 3-node Redis Cluster
+  hosts: redis_cluster
+  become: true
+
+  pre_tasks:
+    - name: Verify at least 3 nodes are defined in [redis_cluster]
+      ansible.builtin.assert:
+        that:
+          - groups['redis_cluster'] | length >= 3
+        fail_msg: "Redis Cluster requires at least 3 master nodes in [redis_cluster]."
+      run_once: true
+
+  tasks:
+    - name: Install Redis server and CLI tools
+      ansible.builtin.apt:
+        name:
+          - redis-server
+          - redis-tools
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure /var/lib/redis and /var/log/redis directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: redis
+        group: redis
+        mode: "0750"
+      loop:
+        - /var/lib/redis
+        - /var/log/redis
+
+    - name: Deploy Redis Cluster configuration
+      ansible.builtin.template:
+        src: ../templates/redis.conf.j2
+        dest: /etc/redis/redis.conf
+        owner: redis
+        group: redis
+        mode: "0640"
+      notify: Restart redis-server
+
+    - name: Ensure redis-server is enabled and started
+      ansible.builtin.systemd:
+        name: redis-server
+        enabled: true
+        state: started
+
+    - name: Flush handlers before bootstrapping cluster
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for Redis client port and cluster bus port to listen
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ item }}"
+        timeout: 30
+      loop:
+        - "{{ redis_port }}"
+        - "{{ redis_cluster_bus_port }}"
+
+    - name: Check whether Redis Cluster is already healthy
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['redis-cli', '-h', ansible_host, '-p', redis_port | string]
+            + (['-a', redis_password, '--no-auth-warning'] if (redis_password | default('') | length > 0) else [])
+            + ['cluster', 'info']
+          }}
+      register: redis_cluster_info
+      changed_when: false
+      run_once: true
+
+    - name: Initialize 3-node Redis Cluster (3 masters, 0 replicas)
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['redis-cli']
+            + (['-a', redis_password, '--no-auth-warning'] if (redis_password | default('') | length > 0) else [])
+            + ['--cluster', 'create']
+            + (groups['redis_cluster'] | map('extract', hostvars, 'ansible_host') | map('regex_replace', '$', ':' ~ (redis_port | string)) | list)
+            + ['--cluster-replicas', '0', '--cluster-yes']
+          }}
+      when: "'cluster_state:ok' not in redis_cluster_info.stdout"
+      run_once: true
+
+    - name: Verify Redis Cluster status and nodes
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['redis-cli', '-h', ansible_host, '-p', redis_port | string]
+            + (['-a', redis_password, '--no-auth-warning'] if (redis_password | default('') | length > 0) else [])
+            + ['cluster', 'nodes']
+          }}
+      register: redis_cluster_nodes
+      changed_when: false
+      run_once: true
+
+    - name: Display Redis Cluster nodes
+      ansible.builtin.debug:
+        var: redis_cluster_nodes.stdout_lines
+      run_once: true
+
+  handlers:
+    - name: Restart redis-server
+      ansible.builtin.systemd:
+        name: redis-server
+        state: restarted

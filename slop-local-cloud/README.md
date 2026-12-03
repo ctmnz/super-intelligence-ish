@@ -39,4 +39,9 @@ uv run pytest -v
 
 ## Documentation
 
+- [End-to-End Walkthrough (Using the Nix Flake)](docs/getting-started-flake.md) — Step-by-step guide from `nix develop` through Web UI, pytest, Terraform, and Ansible.
+- [CLI Guide & Tutorials (`localcloud`)](docs/cli-guide.md) — Full CLI command reference and hands-on tutorials for VM lifecycle, cloud-init, resizing, and `--json` + `jq` scripting.
+- [NixOS Flake Guide](docs/nixos-flake.md) — Reproducible `nix develop` shell, `nix run` apps, and NixOS host module for KVM + `virbr0`.
 - [AMI / Cloud Image Sources](docs/ami-sources.md) — Verified official `qcow2` cloud image URLs and browse directories.
+- [Terraform Provider, Module & 5-VM Example](terraform/README.md) — Declarative VM provisioning with our custom Go Terraform provider.
+- [Ansible Playbooks Guide](docs/ansible-playbooks.md) — Detailed setup and usage instructions for 3-node Redis Cluster, 3-node RabbitMQ Cluster, Jenkins, and HashiCorp Vault (source in [ansible/](ansible/README.md)).

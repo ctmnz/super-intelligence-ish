@@ -1,0 +1,150 @@
+---
+- name: Build a 3-node RabbitMQ Cluster
+  hosts: rabbitmq_cluster
+  become: true
+
+  vars:
+    rabbitmq_primary_node: "{{ groups['rabbitmq_cluster'][0] }}"
+
+  pre_tasks:
+    - name: Verify at least 3 nodes are defined in [rabbitmq_cluster]
+      ansible.builtin.assert:
+        that:
+          - groups['rabbitmq_cluster'] | length >= 3
+        fail_msg: "RabbitMQ Cluster requires at least 3 nodes in [rabbitmq_cluster]."
+      run_once: true
+
+  tasks:
+    - name: Set short hostname matching inventory name (required for Erlang node names)
+      ansible.builtin.hostname:
+        name: "{{ inventory_hostname }}"
+
+    - name: Populate /etc/hosts with all RabbitMQ cluster peers
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: "\\s{{ item }}$"
+        line: "{{ hostvars[item].ansible_host }} {{ item }}"
+        state: present
+      loop: "{{ groups['rabbitmq_cluster'] }}"
+
+    - name: Install RabbitMQ server and prerequisites
+      ansible.builtin.apt:
+        name:
+          - curl
+          - gnupg
+          - apt-transport-https
+          - rabbitmq-server
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Check current Erlang cookie content
+      ansible.builtin.slurp:
+        src: /var/lib/rabbitmq/.erlang.cookie
+      register: current_cookie
+      ignore_errors: true
+
+    - name: Stop RabbitMQ before changing shared Erlang cookie
+      ansible.builtin.systemd:
+        name: rabbitmq-server
+        state: stopped
+      when: >
+        current_cookie is failed
+        or (current_cookie.content | b64decode | trim) != rabbitmq_erlang_cookie
+
+    - name: Write shared Erlang cookie across all 3 nodes
+      ansible.builtin.copy:
+        content: "{{ rabbitmq_erlang_cookie }}"
+        dest: /var/lib/rabbitmq/.erlang.cookie
+        owner: rabbitmq
+        group: rabbitmq
+        mode: "0400"
+      notify: Restart rabbitmq-server
+
+    - name: Deploy RabbitMQ cluster configuration
+      ansible.builtin.template:
+        src: ../templates/rabbitmq.conf.j2
+        dest: /etc/rabbitmq/rabbitmq.conf
+        owner: rabbitmq
+        group: rabbitmq
+        mode: "0644"
+      notify: Restart rabbitmq-server
+
+    - name: Enable RabbitMQ Management UI plugin
+      ansible.builtin.command:
+        cmd: rabbitmq-plugins enable --offline rabbitmq_management
+      register: rmq_plugin
+      changed_when: "'The following plugins have been enabled' in rmq_plugin.stdout"
+
+    - name: Ensure rabbitmq-server is enabled and started
+      ansible.builtin.systemd:
+        name: rabbitmq-server
+        enabled: true
+        state: started
+
+    - name: Flush handlers before cluster join
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait for RabbitMQ AMQP and Management ports
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ item }}"
+        timeout: 60
+      loop:
+        - "{{ rabbitmq_amqp_port }}"
+        - "{{ rabbitmq_management_port }}"
+
+    - name: Check current RabbitMQ cluster membership
+      ansible.builtin.command:
+        cmd: rabbitmqctl cluster_status
+      register: rmq_status
+      changed_when: false
+
+    - name: Join secondary nodes to the primary RabbitMQ node
+      ansible.builtin.shell: |
+        set -euo pipefail
+        rabbitmqctl stop_app
+        rabbitmqctl reset
+        rabbitmqctl join_cluster "rabbit@{{ rabbitmq_primary_node }}"
+        rabbitmqctl start_app
+      args:
+        executable: /bin/bash
+      when:
+        - inventory_hostname != rabbitmq_primary_node
+        - ("rabbit@" ~ rabbitmq_primary_node) not in rmq_status.stdout
+
+    - name: Ensure admin user exists on the RabbitMQ cluster
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if ! rabbitmqctl list_users -q | awk '{print $1}' | grep -qx "{{ rabbitmq_admin_user }}"; then
+          rabbitmqctl add_user "{{ rabbitmq_admin_user }}" "{{ rabbitmq_admin_password }}"
+          echo "CREATED"
+        fi
+        rabbitmqctl set_user_tags "{{ rabbitmq_admin_user }}" administrator
+        rabbitmqctl set_permissions -p / "{{ rabbitmq_admin_user }}" ".*" ".*" ".*"
+      args:
+        executable: /bin/bash
+      register: rmq_admin_setup
+      changed_when: "'CREATED' in rmq_admin_setup.stdout"
+      run_once: true
+
+    - name: Fetch final RabbitMQ cluster status
+      ansible.builtin.command:
+        cmd: rabbitmqctl cluster_status
+      register: rmq_final_status
+      changed_when: false
+      run_once: true
+
+    - name: Display RabbitMQ cluster summary
+      ansible.builtin.debug:
+        msg:
+          - "Management UI: http://{{ hostvars[rabbitmq_primary_node].ansible_host }}:{{ rabbitmq_management_port }}"
+          - "Admin User: {{ rabbitmq_admin_user }}"
+          - "{{ rmq_final_status.stdout_lines }}"
+      run_once: true
+
+  handlers:
+    - name: Restart rabbitmq-server
+      ansible.builtin.systemd:
+        name: rabbitmq-server
+        state: restarted

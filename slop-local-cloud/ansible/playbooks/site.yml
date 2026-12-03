@@ -1,0 +1,25 @@
+---
+# Master playbook that provisions all 4 example stacks against your LocalCloud VMs.
+# Run everything:
+#   ansible-playbook playbooks/site.yml
+# Or run a single stack using tags:
+#   ansible-playbook playbooks/site.yml --tags redis
+#   ansible-playbook playbooks/site.yml --tags rabbitmq
+#   ansible-playbook playbooks/site.yml --tags jenkins
+#   ansible-playbook playbooks/site.yml --tags vault
+
+- name: Provision 3-node Redis Cluster
+  ansible.builtin.import_playbook: redis-cluster.yml
+  tags: [redis]
+
+- name: Provision 3-node RabbitMQ Cluster
+  ansible.builtin.import_playbook: rabbitmq-cluster.yml
+  tags: [rabbitmq]
+
+- name: Provision Jenkins Server
+  ansible.builtin.import_playbook: jenkins.yml
+  tags: [jenkins]
+
+- name: Provision HashiCorp Vault Server
+  ansible.builtin.import_playbook: vault.yml
+  tags: [vault]

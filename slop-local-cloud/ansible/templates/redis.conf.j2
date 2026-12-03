@@ -1,0 +1,33 @@
+# Managed by Ansible (LocalCloud Redis Cluster)
+bind 0.0.0.0
+protected-mode no
+port {{ redis_port }}
+tcp-backlog 511
+timeout 0
+tcp-keepalive 300
+
+daemonize no
+supervised systemd
+pidfile /run/redis/redis-server.pid
+loglevel notice
+logfile /var/log/redis/redis-server.log
+dir /var/lib/redis
+
+# Persistence (AOF recommended for Redis Cluster)
+appendonly yes
+appendfilename "appendonly.aof"
+appendfsync everysec
+
+{% if redis_password | default('') | length > 0 %}
+# Authentication (must match across all cluster nodes)
+requirepass {{ redis_password }}
+masterauth {{ redis_password }}
+{% endif %}
+
+# Redis Cluster Settings
+cluster-enabled yes
+cluster-config-file nodes-{{ redis_port }}.conf
+cluster-node-timeout {{ redis_cluster_node_timeout }}
+cluster-announce-ip {{ ansible_host }}
+cluster-announce-port {{ redis_port }}
+cluster-announce-bus-port {{ redis_cluster_bus_port }}

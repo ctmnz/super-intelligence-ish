@@ -1,0 +1,27 @@
+---
+# Shared defaults for LocalCloud Ansible example playbooks.
+# Override any value here, in host_vars, or via `-e key=value`.
+
+# --- Redis Cluster (3 nodes) ---
+redis_port: 6379
+redis_cluster_bus_port: 16379
+redis_password: "localcloud-redis-pass"
+redis_cluster_node_timeout: 5000
+
+# --- RabbitMQ Cluster (3 nodes) ---
+rabbitmq_erlang_cookie: "LOCALCLOUD_RABBITMQ_SHARED_COOKIE_CHANGE_ME"
+rabbitmq_amqp_port: 5672
+rabbitmq_management_port: 15672
+rabbitmq_admin_user: "admin"
+rabbitmq_admin_password: "localcloud-rmq-pass"
+
+# --- Jenkins Server ---
+jenkins_http_port: 8080
+jenkins_java_package: "openjdk-21-jre"
+
+# --- HashiCorp Vault ---
+vault_port: 8200
+vault_cluster_port: 8201
+vault_data_dir: "/opt/vault/data"
+vault_tls_disable: true
+vault_ui_enabled: true

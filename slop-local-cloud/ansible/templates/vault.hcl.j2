@@ -1,0 +1,16 @@
+# Managed by Ansible (LocalCloud HashiCorp Vault)
+ui = {{ 'true' if vault_ui_enabled else 'false' }}
+disable_mlock = true
+
+storage "raft" {
+  path    = "{{ vault_data_dir }}"
+  node_id = "{{ inventory_hostname }}"
+}
+
+listener "tcp" {
+  address     = "0.0.0.0:{{ vault_port }}"
+  tls_disable = {{ 1 if vault_tls_disable else 0 }}
+}
+
+api_addr     = "http://{{ ansible_host }}:{{ vault_port }}"
+cluster_addr = "http://{{ ansible_host }}:{{ vault_cluster_port }}"
