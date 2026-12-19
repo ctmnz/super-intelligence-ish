@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Software Factory — Kanban &amp; Multi-Agent Orchestrator</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=6" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark">SF</span>
+          <div>
+            <h1>Software Factory</h1>
+            <span class="brand-sub">Kanban &times; LangGraph Deep Agents</span>
+          </div>
+        </div>
+        <nav class="nav-tabs" role="tablist">
+          <button class="nav-tab active" data-view="board" id="tab-board">
+            Kanban Board <span class="tab-count" id="nav-task-count">0</span>
+          </button>
+          <button class="nav-tab" data-view="projects" id="tab-projects">
+            Projects <span class="tab-count" id="nav-project-count">0</span>
+          </button>
+          <button class="nav-tab" data-view="teams" id="tab-teams">
+            Teams <span class="tab-pill" id="nav-team-pill">0</span>
+          </button>
+          <button class="nav-tab" data-view="agents" id="tab-agents">
+            Agents <span class="tab-pill" id="nav-agent-pill">0 free</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="sse-indicator" id="sse-status" title="Live event stream">
+          <span class="dot"></span>
+          <span class="sse-label">Connecting...</span>
+        </div>
+
+        <button class="btn btn-ghost btn-sm" id="btn-toggle-orchestrator" title="Pause or resume automatic task assignment">
+          <span id="orch-dot" class="dot dot-green"></span>
+          <span id="orch-label">Auto-Dispatch ON</span>
+        </button>
+
+        <button class="btn btn-primary btn-sm" id="btn-open-new-task">+ New Task</button>
+      </div>
+    </header>
+
+    <!-- Main Content Views -->
+    <main class="main-content">
+      <!-- ==================== VIEW 1: KANBAN BOARD ==================== -->
+      <section class="view active" id="view-board">
+        <div class="board-toolbar">
+          <div class="toolbar-left">
+            <label class="field-inline">
+              <span>Project</span>
+              <select id="board-project-select"></select>
+            </label>
+            <div class="project-git-bar" id="board-project-git-bar"></div>
+          </div>
+          <div class="toolbar-right">
+            <div class="mini-agent-strip" id="mini-agent-strip" title="Click to open Agent Management"></div>
+            <button class="btn btn-secondary btn-sm" id="btn-board-new-project">+ Project</button>
+          </div>
+        </div>
+
+        <div class="empty-banner hidden" id="board-empty-projects">
+          <div>
+            <h3>Welcome to your Software Factory</h3>
+            <p>Start by creating a <strong>Project</strong> (Git repository workspace) and adding at least one local inference <strong>Agent</strong> (Ollama, llama.cpp, vLLM, or MLX-LM).</p>
+          </div>
+          <div class="empty-actions">
+            <button class="btn btn-primary" id="btn-cta-project">1. Create Project</button>
+            <button class="btn btn-secondary" id="btn-cta-agent">2. Setup Local Agent</button>
+          </div>
+        </div>
+
+        <div class="kanban-board" id="kanban-board">
+          <div class="kanban-lane" data-lane="backlog">
+            <div class="lane-header">
+              <div class="lane-title"><span class="lane-dot lane-backlog"></span>Backlog</div>
+              <span class="lane-count" data-count-lane="backlog">0</span>
+            </div>
+            <div class="lane-subtitle">Staged ideas (not auto-claimed)</div>
+            <div class="lane-cards" data-cards-lane="backlog"></div>
+          </div>
+
+          <div class="kanban-lane" data-lane="todo">
+            <div class="lane-header">
+              <div class="lane-title"><span class="lane-dot lane-todo"></span>To Do</div>
+              <span class="lane-count" data-count-lane="todo">0</span>
+            </div>
+            <div class="lane-subtitle">Agent pickup queue</div>
+            <div class="lane-cards" data-cards-lane="todo"></div>
+          </div>
+
+          <div class="kanban-lane" data-lane="processing">
+            <div class="lane-header">
+              <div class="lane-title"><span class="lane-dot lane-processing"></span>Processing</div>
+              <span class="lane-count" data-count-lane="processing">0</span>
+            </div>
+            <div class="lane-subtitle">Deep Agents implementing</div>
+            <div class="lane-cards" data-cards-lane="processing"></div>
+          </div>
+
+          <div class="kanban-lane" data-lane="testing">
+            <div class="lane-header">
+              <div class="lane-title"><span class="lane-dot lane-testing"></span>Testing</div>
+              <span class="lane-count" data-count-lane="testing">0</span>
+            </div>
+            <div class="lane-subtitle">Verification &amp; test suite</div>
+            <div class="lane-cards" data-cards-lane="testing"></div>
+          </div>
+
+          <div class="kanban-lane" data-lane="done">
+            <div class="lane-header">
+              <div class="lane-title"><span class="lane-dot lane-done"></span>Done</div>
+              <span class="lane-count" data-count-lane="done">0</span>
+            </div>
+            <div class="lane-subtitle">Completed by agents</div>
+            <div class="lane-cards" data-cards-lane="done"></div>
+          </div>
+
+          <div class="kanban-lane" data-lane="failed">
+            <div class="lane-header">
+              <div class="lane-title"><span class="lane-dot lane-failed"></span>Failed</div>
+              <span class="lane-count" data-count-lane="failed">0</span>
+            </div>
+            <div class="lane-subtitle">Needs review or retry</div>
+            <div class="lane-cards" data-cards-lane="failed"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: PROJECTS ==================== -->
+      <section class="view" id="view-projects">
+        <div class="section-header">
+          <div>
+            <h2>Projects &amp; Git Repositories</h2>
+            <p class="muted">Each project maps to a local Git workspace where Deep Agents read, edit, branch, and test code. CI/CD hooks are pre-configured for the next iteration.</p>
+          </div>
+          <button class="btn btn-primary" id="btn-open-new-project">+ New Project</button>
+        </div>
+        <div class="cards-grid" id="projects-grid"></div>
+      </section>
+
+      <!-- ==================== VIEW 3: AGENT TEAMS ==================== -->
+      <section class="view" id="view-teams">
+        <div class="section-header">
+          <div>
+            <h2>Agent Teams &amp; Parallel Collaboration</h2>
+            <p class="muted">Compose multi-agent teams one level above individual agents. Teams split tasks into subtasks, work in parallel, share a live Team Board, and help each other.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="btn-teams-dispatch-now">Trigger Dispatch</button>
+            <button class="btn btn-primary" id="btn-open-new-team">+ Create Agent Team</button>
+          </div>
+        </div>
+
+        <div class="stats-row" id="team-stats-row">
+          <div class="stat-card">
+            <span class="stat-label">Total Teams</span>
+            <strong class="stat-value" id="stat-total-teams">0</strong>
+          </div>
+          <div class="stat-card stat-free">
+            <span class="stat-label">Ready Teams</span>
+            <strong class="stat-value" id="stat-ready-teams">0</strong>
+          </div>
+          <div class="stat-card stat-working">
+            <span class="stat-label">Working Teams</span>
+            <strong class="stat-value" id="stat-working-teams">0</strong>
+          </div>
+          <div class="stat-card stat-done">
+            <span class="stat-label">Team Tasks Done</span>
+            <strong class="stat-value" id="stat-team-completed">0</strong>
+          </div>
+        </div>
+
+        <div class="agents-grid" id="teams-grid"></div>
+      </section>
+
+      <!-- ==================== VIEW 4: LIVE AGENT MANAGEMENT ==================== -->
+      <section class="view" id="view-agents">
+        <div class="section-header">
+          <div>
+            <h2>Agent Pool &amp; Live Telemetry</h2>
+            <p class="muted">Configure local inference agents (Ollama, llama.cpp, vLLM, MLX-LM) and monitor live status, active tasks, and real-time execution steps.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="btn-dispatch-now">Trigger Dispatch</button>
+            <button class="btn btn-primary" id="btn-open-new-agent">+ Add Local Agent</button>
+          </div>
+        </div>
+
+        <div class="stats-row" id="agent-stats-row">
+          <div class="stat-card">
+            <span class="stat-label">Total Agents</span>
+            <strong class="stat-value" id="stat-total-agents">0</strong>
+          </div>
+          <div class="stat-card stat-free">
+            <span class="stat-label">Free / Ready</span>
+            <strong class="stat-value" id="stat-free-agents">0</strong>
+          </div>
+          <div class="stat-card stat-working">
+            <span class="stat-label">Working Now</span>
+            <strong class="stat-value" id="stat-working-agents">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Queued (To Do)</span>
+            <strong class="stat-value" id="stat-queued-tasks">0</strong>
+          </div>
+          <div class="stat-card stat-done">
+            <span class="stat-label">Tasks Completed</span>
+            <strong class="stat-value" id="stat-completed-tasks">0</strong>
+          </div>
+        </div>
+
+        <div class="agents-grid" id="agents-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: CREATE / EDIT PROJECT ==================== -->
+  <div class="modal-backdrop hidden" id="modal-project">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-project-title">New Project (Git Repository)</h3>
+        <button class="icon-btn" data-close-modal="modal-project">&times;</button>
+      </div>
+      <form id="form-project" class="modal-body">
+        <input type="hidden" id="project-id" />
+        <div class="form-row">
+          <label>Project Name *</label>
+          <input type="text" id="project-name" required placeholder="e.g. billing-api" />
+        </div>
+        <div class="form-row">
+          <label>Description</label>
+          <textarea id="project-description" rows="2" placeholder="Short summary of the codebase or goals"></textarea>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>Local Repository Path <span class="hint">(optional — auto-created if empty)</span></label>
+            <input type="text" id="project-repo-path" placeholder="/path/to/repo or leave blank" />
+          </div>
+          <div class="form-row">
+            <label>Default Branch</label>
+            <input type="text" id="project-branch" value="main" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Git Clone URL <span class="hint">(optional — clones if directory doesn't exist)</span></label>
+          <input type="text" id="project-repo-url" placeholder="https://github.com/org/repo.git" />
+        </div>
+        <div class="form-row">
+          <label>Verification / Test Command <span class="hint">(runs automatically in Testing lane)</span></label>
+          <input type="text" id="project-test-cmd" placeholder="e.g. pytest -q  or  npm test" />
+        </div>
+
+        <fieldset class="fieldset">
+          <legend>Git &amp; CI/CD Automation Settings</legend>
+          <div class="checkbox-row">
+            <label><input type="checkbox" id="project-active" checked /> Project Active (uncheck to place on bench — agents will skip its tasks)</label>
+            <label><input type="checkbox" id="project-create-branch" checked /> Create an isolated <code>agent/*</code> branch per task</label>
+            <label><input type="checkbox" id="project-auto-commit" /> Auto-commit changes when task passes verification</label>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>CI/CD Provider (Next Iteration Hook)</label>
+              <select id="project-ci-provider">
+                <option value="none">None (Local Only)</option>
+                <option value="github_actions">GitHub Actions</option>
+                <option value="gitlab_ci">GitLab CI</option>
+                <option value="jenkins">Jenkins / Webhook</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label>CI Webhook URL</label>
+              <input type="text" id="project-ci-webhook" placeholder="https://ci.example.com/hook" />
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-project">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-project">Save Project</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CREATE TASK ==================== -->
+  <div class="modal-backdrop hidden" id="modal-task">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Create Kanban Task</h3>
+        <button class="icon-btn" data-close-modal="modal-task">&times;</button>
+      </div>
+      <form id="form-task" class="modal-body">
+        <div class="form-row">
+          <label>Project *</label>
+          <select id="task-project-id" required></select>
+        </div>
+        <div class="form-row">
+          <label>Task Title *</label>
+          <input type="text" id="task-title" required placeholder="e.g. Add health check endpoint and unit test" />
+        </div>
+        <div class="form-row">
+          <label>Task Instructions / Acceptance Criteria</label>
+          <textarea id="task-description" rows="4" placeholder="Describe what the agent should build, modify, or verify in the repository..."></textarea>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>Initial Lane</label>
+            <select id="task-lane">
+              <option value="todo" selected>To Do (Ready for Agent Pickup)</option>
+              <option value="backlog">Backlog (Wait before Pickup)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>Priority</label>
+            <select id="task-priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Execution Target <span class="hint">(pick an Agent Team or leave Auto)</span></label>
+          <select id="task-preferred-team">
+            <option value="">Auto (Free Agent Team or Single Agent)</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-task">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CREATE / EDIT AGENT ==================== -->
+  <div class="modal-backdrop hidden" id="modal-agent">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-agent-title">Add Local Inference Agent</h3>
+        <button class="icon-btn" data-close-modal="modal-agent">&times;</button>
+      </div>
+      <form id="form-agent" class="modal-body">
+        <input type="hidden" id="agent-id" />
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>Agent Name *</label>
+            <input type="text" id="agent-name" required placeholder="e.g. Forge-Alpha" />
+          </div>
+          <div class="form-row">
+            <label>Role / Specialization</label>
+            <input type="text" id="agent-role" value="Software Engineer" placeholder="e.g. Full-Stack Engineer, QA Specialist" />
+          </div>
+        </div>
+
+        <fieldset class="fieldset">
+          <legend>Local Inference Backend</legend>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>Provider *</label>
+              <select id="agent-provider">
+                <option value="ollama">Ollama (Local)</option>
+                <option value="llama.cpp">llama.cpp Server (OpenAI-compatible)</option>
+                <option value="vllm">vLLM Server (OpenAI-compatible)</option>
+                <option value="mlx-lm">MLX-LM Server (Apple Silicon / OpenAI-compatible)</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label>Endpoint Base URL *</label>
+              <input type="text" id="agent-base-url" required placeholder="http://localhost:11434" />
+            </div>
+          </div>
+
+          <div class="probe-bar">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-probe-provider">
+              Test Connection &amp; Discover Models
+            </button>
+            <span class="probe-result" id="probe-result">Click to check server health and load models.</span>
+          </div>
+          <div class="discovered-models hidden" id="discovered-models"></div>
+
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>Model Name * <span class="hint">(must support tool-calling)</span></label>
+              <input type="text" id="agent-model-name" required placeholder="e.g. qwen3:8b or qwen2.5-coder:7b" />
+            </div>
+            <div class="form-row">
+              <label>API Key <span class="hint">(optional for local servers)</span></label>
+              <input type="password" id="agent-api-key" placeholder="Leave empty for local inference" />
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>Temperature</label>
+            <input type="number" id="agent-temperature" value="0.2" min="0" max="2" step="0.05" />
+          </div>
+          <div class="form-row">
+            <label>Max Deep Agent Steps <span class="hint">(auto-scaled with continuation)</span></label>
+            <input type="number" id="agent-max-steps" value="60" min="5" max="300" step="5" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>Custom System Prompt <span class="hint">(appended to Software Factory engineering instructions)</span></label>
+          <textarea id="agent-system-prompt" rows="3" placeholder="e.g. Prefer clean modular Python code with pytest unit tests..."></textarea>
+        </div>
+
+        <div class="checkbox-row">
+          <label><input type="checkbox" id="agent-allow-shell" checked /> Allow Shell Execution (<code>LocalShellBackend</code> vs read/write-only <code>FilesystemBackend</code>)</label>
+          <label><input type="checkbox" id="agent-enabled" checked /> Enabled in Agent Pool (immediately eligible for tasks)</label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-agent">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-agent">Save Agent</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CREATE / EDIT AGENT TEAM ==================== -->
+  <div class="modal-backdrop hidden" id="modal-team">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-team-title">Create Agent Team</h3>
+        <button class="icon-btn" data-close-modal="modal-team">&times;</button>
+      </div>
+      <form id="form-team" class="modal-body">
+        <input type="hidden" id="team-id" />
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>Team Name *</label>
+            <input type="text" id="team-name" required placeholder="e.g. Full-Stack Squad" />
+          </div>
+          <div class="form-row">
+            <label>Max Parallel Agents</label>
+            <input type="number" id="team-max-parallel" value="3" min="1" max="10" step="1" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>Description / Mission</label>
+          <textarea id="team-description" rows="2" placeholder="What kind of tasks this team specializes in..."></textarea>
+        </div>
+
+        <div class="form-row">
+          <label>Coordination Mode</label>
+          <select id="team-coordination-mode">
+            <option value="parallel_swarm" selected>Parallel Swarm — Lead plans subtasks; teammates execute in parallel &amp; help each other</option>
+            <option value="lead_delegate">Lead Delegate — Team Lead dynamically delegates workstreams to teammates</option>
+            <option value="pipeline">Pipeline — Ordered sequential handoff across team members</option>
+          </select>
+        </div>
+
+        <fieldset class="fieldset">
+          <legend>Team Composition (Select Agents, Roles &amp; Team Lead)</legend>
+          <div class="team-composer" id="team-member-composer"></div>
+        </fieldset>
+
+        <div class="form-row">
+          <label>Shared Team Instructions <span class="hint">(coding standards or collaboration rules shared by all members)</span></label>
+          <textarea id="team-shared-instructions" rows="2" placeholder="e.g. Post created file paths and API signatures on the Team Board so teammates stay aligned..."></textarea>
+        </div>
+
+        <div class="checkbox-row">
+          <label><input type="checkbox" id="team-enabled" checked /> Team Enabled (eligible to claim queued Kanban tasks)</label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-team">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-team">Save Team</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: TASK INSPECTOR & LIVE LOGS ==================== -->
+  <div class="modal-backdrop hidden" id="modal-task-detail">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <div class="detail-badges" id="detail-badges"></div>
+          <h3 id="detail-title">Task Title</h3>
+        </div>
+        <button class="icon-btn" data-close-modal="modal-task-detail">&times;</button>
+      </div>
+      <div class="modal-body detail-body">
+        <div class="detail-meta" id="detail-meta"></div>
+
+        <div class="detail-section">
+          <h4>Description</h4>
+          <pre class="detail-text" id="detail-description"></pre>
+        </div>
+
+        <div class="detail-section hidden" id="detail-plan-wrap">
+          <div class="log-header">
+            <h4>Step-by-Step Plan</h4>
+            <span class="muted" id="detail-plan-progress">0 / 0 done</span>
+          </div>
+          <div class="detail-plan-list" id="detail-plan-list"></div>
+        </div>
+
+        <div class="detail-section hidden" id="detail-team-messages-wrap">
+          <div class="log-header">
+            <h4>Team Collaboration Board</h4>
+            <span class="muted" id="detail-team-msg-count">0 messages</span>
+          </div>
+          <div class="team-board-feed" id="detail-team-messages"></div>
+        </div>
+
+        <div class="detail-section hidden" id="detail-summary-wrap">
+          <h4>Agent Result Summary</h4>
+          <pre class="detail-text detail-success" id="detail-summary"></pre>
+        </div>
+
+        <div class="detail-section hidden" id="detail-error-wrap">
+          <h4>Error Details</h4>
+          <pre class="detail-text detail-error" id="detail-error"></pre>
+        </div>
+
+        <div class="detail-section">
+          <div class="log-header">
+            <h4>Live Execution Log</h4>
+            <span class="muted" id="detail-log-count">0 entries</span>
+          </div>
+          <div class="log-terminal" id="detail-logs"></div>
+        </div>
+      </div>
+      <div class="modal-footer detail-footer">
+        <div class="detail-lane-controls">
+          <label>Move Lane:</label>
+          <select id="detail-lane-select">
+            <option value="backlog">Backlog</option>
+            <option value="todo">To Do</option>
+            <option value="processing">Processing</option>
+            <option value="testing">Testing</option>
+            <option value="done">Done</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+        <div class="detail-actions">
+          <button class="btn btn-primary btn-sm hidden" id="btn-detail-resume" title="Cancel hung run and continue from existing workspace files">Resume Work</button>
+          <button class="btn btn-secondary btn-sm hidden" id="btn-detail-restart" title="Cancel hung run and restart task from scratch">Restart</button>
+          <button class="btn btn-secondary btn-sm" id="btn-detail-retry">Requeue to To Do</button>
+          <button class="btn btn-danger btn-sm" id="btn-detail-delete">Delete Task</button>
+          <button class="btn btn-ghost btn-sm" data-close-modal="modal-task-detail">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/static/js/app.js?v=7"></script>
+</body>
+</html>
