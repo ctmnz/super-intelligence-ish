@@ -1,0 +1,157 @@
+{
+  "bnt2_schedule.py": {
+    "args_help": "usage: bnt2_schedule.py [-h] [--hours HOURS]\n\nFetch BNT 2 program schedule for the next N hours.\n\noptions:\n  -h, --help     show this help message and exit\n  --hours HOURS  Number of hours ahead to show (default: 8).",
+    "avg_duration_ms": 655.8,
+    "consecutive_failures": 0,
+    "created_at": "2026-12-30T00:24:04+00:00",
+    "description": "Fetch the BNT 2 (\u0411\u041d\u0422 2) program schedule for the next N hours",
+    "docstring": "Fetch the BNT 2 (\u0411\u041d\u0422 2) program schedule for the next N hours.\n\nReads the schedule embedded in https://bnt.bg/program/bnt2 (HTML).\nOutputs a JSON array of programs with start/end times (Europe/Sofia local time).\n\nUsage:\n    python bnt2_schedule.py [--hours 8]\n\nOutput: JSON array printed to stdout.",
+    "fail_count": 1,
+    "last_duration_ms": 2249,
+    "last_error": "",
+    "last_run_at": "2026-12-30T19:51:26+00:00",
+    "parameters": [
+      {
+        "default": null,
+        "description": "Number of hours ahead to show (default 8)",
+        "flag": "--hours",
+        "name": "hours",
+        "required": false,
+        "type": "integer"
+      }
+    ],
+    "run_count": 7,
+    "sha256": "0850d8714fa3bd6ea77856479d0103e894c7463a175f4338c3c375451787ee03",
+    "success_count": 6,
+    "tags": [
+      "bnt",
+      "bulgaria",
+      "schedule",
+      "tv"
+    ],
+    "updated_at": "2026-12-30T00:24:04+00:00",
+    "usage": "python bnt2_schedule.py [--hours 8]",
+    "verified_at": "2026-12-30T00:24:04+00:00"
+  },
+  "bnt3_schedule.py": {
+    "args_help": "usage: bnt3_schedule.py [-h] [--hours HOURS]\n\nFetch BNT 3 program schedule for the next N hours.\n\noptions:\n  -h, --help     show this help message and exit\n  --hours HOURS  Number of hours ahead to show (default: 6).",
+    "consecutive_failures": 0,
+    "created_at": "2026-12-30T14:55:05+00:00",
+    "dependencies": [],
+    "description": "Fetch the BNT 3 (\u0411\u041d\u0422 3) program schedule for the next N hours from bnt.bg.",
+    "docstring": "Fetch the BNT 3 (\u0411\u041d\u0422 3) program schedule for the next N hours.\n\nReads the schedule embedded in https://bnt.bg/program/bnt3 (HTML).\nOutputs a JSON array of programs with start/end times (Europe/Sofia local time).\n\nUsage:\n    python bnt3_schedule.py [--hours 6]\n\nOutput: JSON array printed to stdout.",
+    "fail_count": 0,
+    "last_error": "",
+    "last_run_at": "2026-12-30T14:55:05+00:00",
+    "parameters": [
+      {
+        "default": null,
+        "description": "Number of hours ahead to show (default: 6)",
+        "flag": "--hours",
+        "name": "hours",
+        "positional": false,
+        "required": false,
+        "type": "integer"
+      }
+    ],
+    "run_count": 1,
+    "sha256": "30348c6c7c313ffedd2e7780c8fdccb702fe9eb0766c8743cd5a8c977b766160",
+    "success_count": 1,
+    "tags": [
+      "bnt",
+      "bulgaria",
+      "schedule",
+      "tv"
+    ],
+    "updated_at": "2026-12-30T14:55:05+00:00",
+    "usage": "python bnt3_schedule.py [--hours 6]",
+    "verified_at": "2026-12-30T14:55:05+00:00"
+  },
+  "bnt4_schedule.py": {
+    "args_help": "usage: bnt4_schedule.py [-h] [--hours HOURS]\n\nFetch BNT 4 program schedule for the next N hours.\n\noptions:\n  -h, --help     show this help message and exit\n  --hours HOURS  Number of hours ahead to show (default: 6).",
+    "consecutive_failures": 0,
+    "created_at": "2026-12-30T14:59:42+00:00",
+    "dependencies": [],
+    "description": "Fetch the BNT 4 (\u0411\u041d\u0422 4) program schedule for the next N hours from bnt.bg.",
+    "docstring": "Fetch the BNT 4 (\u0411\u041d\u0422 4) program schedule for the next N hours.\n\nReads the schedule embedded in https://bnt.bg/program/bnt4 (HTML).\nOutputs a JSON array of programs with start/end times (Europe/Sofia local time).\n\nUsage:\n    python bnt4_schedule.py [--hours 6]\n\nOutput: JSON array printed to stdout.",
+    "fail_count": 0,
+    "last_error": "",
+    "last_run_at": "2026-12-30T14:59:42+00:00",
+    "parameters": [
+      {
+        "default": null,
+        "description": "Number of hours ahead to show (default: 6)",
+        "flag": "--hours",
+        "name": "hours",
+        "positional": false,
+        "required": false,
+        "type": "integer"
+      }
+    ],
+    "run_count": 1,
+    "sha256": "d156e86d7ec869a16a8a1ee6ce849eb0c91198d7d749bccfbcf76ab2ea2b0309",
+    "success_count": 1,
+    "tags": [
+      "bnt",
+      "bulgaria",
+      "schedule",
+      "tv"
+    ],
+    "updated_at": "2026-12-30T14:59:42+00:00",
+    "usage": "python bnt4_schedule.py [--hours 6]",
+    "verified_at": "2026-12-30T14:59:42+00:00"
+  },
+  "fetch_url.py": {
+    "args_help": "usage: fetch_url.py [-h] [--max-chars MAX_CHARS] [--headlines HEADLINES] url\n\nFetch a URL and return its title, top headlines, and text content.\n\npositional arguments:\n  url\n\noptions:\n  -h, --help            show this help message and exit\n  --max-chars MAX_CHARS\n  --headlines HEADLINES\n                        Number of top headlines to show (default: 10).",
+    "avg_duration_ms": 191.8,
+    "consecutive_failures": 0,
+    "created_at": "2026-12-29T20:54:30+00:00",
+    "dependencies": [],
+    "description": "Fetch a URL using stdlib urllib and return its title, top headlines (article links), and truncated text content.",
+    "docstring": "Fetch a URL and return its content (or a summary).\n\nUses only the standard library (urllib).\n\nUsage:\n    python fetch_url.py <url> [--max-chars N] [--headlines N]\n\nOutput: URL, TITLE, top headlines (article links), then truncated text content.",
+    "fail_count": 42,
+    "last_duration_ms": 186,
+    "last_error": "",
+    "last_run_at": "2026-12-30T19:49:47+00:00",
+    "parameters": [
+      {
+        "default": null,
+        "description": "The URL to fetch",
+        "flag": "",
+        "name": "url",
+        "positional": true,
+        "required": true,
+        "type": "string"
+      },
+      {
+        "default": null,
+        "description": "Max characters of text content to return (default 20000)",
+        "flag": "--max-chars",
+        "name": "max_chars",
+        "positional": false,
+        "required": false,
+        "type": "integer"
+      },
+      {
+        "default": null,
+        "description": "Number of top headlines to show (default 10)",
+        "flag": "--headlines",
+        "name": "headlines",
+        "positional": false,
+        "required": false,
+        "type": "integer"
+      }
+    ],
+    "run_count": 1861,
+    "sha256": "2b79203bbe0fddfd95a93e689d7ade5752c425c93110a1be5f9d6b96983945c1",
+    "success_count": 1819,
+    "tags": [
+      "fetch",
+      "html",
+      "web"
+    ],
+    "updated_at": "2026-12-30T02:10:06+00:00",
+    "usage": "run_python_skill(script_name=\"fetch_url.py\", script_args=\"<url> [--max-chars N] [--headlines N]\")",
+    "verified_at": "2026-12-30T02:10:06+00:00"
+  }
+}

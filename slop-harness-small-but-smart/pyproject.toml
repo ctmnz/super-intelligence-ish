@@ -1,0 +1,21 @@
+[project]
+name = "simple-agent-02-async"
+version = "0.1.0"
+description = "Interactive DeepAgent CLI & inspector with self-forging Python skills"
+requires-python = ">=3.11"
+dependencies = [
+    "deepagents",
+    "langchain-core",
+    "langchain-openai",
+    "langgraph",
+    "prompt-toolkit",
+]
+
+[project.optional-dependencies]
+search = [
+    "langchain-community",
+    "ddgs",
+]
+sqlite = [
+    "langgraph-checkpoint-sqlite",
+]

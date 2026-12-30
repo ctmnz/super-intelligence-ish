@@ -1,0 +1,14 @@
+# Core runtime dependencies for the DeepAgent Inspector & Skill Harness (Python >= 3.11)
+deepagents
+langchain-core
+langchain-openai
+langgraph
+prompt-toolkit
+
+# Optional extras — uncomment if needed:
+# DuckDuckGo web search (--web-search):
+# langchain-community
+# ddgs
+#
+# Persistent SQLite checkpoints (workspace/checkpoints.db):
+# langgraph-checkpoint-sqlite
